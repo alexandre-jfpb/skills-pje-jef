@@ -38,7 +38,8 @@
 //   X|<processo>|<motivo>                            -> não analisado (não encontrado, autos não abriram)
 (() => {
   const DT = (window.__DT = window.__DT || {});
-  DT.versao = 4; // v4: cópia compartilhada — início do sequencial dos processos migrados por DT.config()
+  DT.versao = 5; // v5 (03/12/2026): sugere EXEC? nos casos de execução novos; ré diferente do INSS conta como ré.
+  // v4: cópia compartilhada — início do sequencial dos processos migrados por DT.config()
 
   // Configuração da unidade. Padrão vazio: nada é presumido.
   DT.cfg = DT.cfg || {};
@@ -180,10 +181,12 @@
   const dispSent = (t) => corta(t, /(ISSO POSTO|ISTO POSTO|ANTE O EXPOSTO|DIANTE D[OE]S?S?[EA]? (EXPOSTO|CEN[ÁA]RIO|DO QUE)|POSTO ISSO|PELO EXPOSTO|EM FACE DO EXPOSTO|DO EXPOSTO|DISPOSITIVO|ANTE O QUANTO|PELO QUE|Em raz[ãa]o do exposto|Por todo o exposto|Isto posto|Diante disso|Ante o acima|Assim, julgo|Pelos fundamentos)/, 1000) || t.slice(-1000);
   // Recorrente: pela súmula do julgamento ("recurso da parte autora", "recurso do INSS"); o cabeçalho
   // (RECORRENTE:) às vezes traz o nome da parte autora mesmo quando o recurso é do INSS.
-  const recCab = (t) => { const m = t.match(/RECORRENTE:\s*(.{0,60}?)\s*(ADVOGADO|RECORRIDO|PROCURADOR|REPRESENTANTE|$)/); if (!m) return '?'; return /INSTITUTO NACIONAL|INSS/i.test(m[1]) ? 'INSS' : 'autor'; };
+  // v5: ré diferente do INSS (União, universidade, instituto federal, Fazenda, Caixa) também conta como "INSS" (= ré).
+  const REU = /INSTITUTO NACIONAL|INSS|UNI[ÃA]O|UNIVERSIDADE|INSTITUTO FEDERAL|FAZENDA|CAIXA ECON/i;
+  const recCab = (t) => { const m = t.match(/RECORRENTE:\s*(.{0,60}?)\s*(ADVOGADO|RECORRIDO|PROCURADOR|REPRESENTANTE|$)/); if (!m) return '?'; return REU.test(m[1]) ? 'INSS' : 'autor'; };
   const recorr = (fim, t) => {
     const a = /recurso (inominado )?(da parte[- ]autora|do autor|da autora)/i.test(fim);
-    const i = /recurso (inominado )?(do INSS|do ente p[úu]blico|da parte[- ]r[ée]|do r[ée]u|da autarquia|do Instituto)/i.test(fim);
+    const i = /recurso (inominado )?(do INSS|do ente p[úu]blico|da parte[- ]r[ée]|do r[ée]u|da r[ée]|da autarquia|do Instituto|da Uni[ãa]o|da Universidade|da Fazenda|da Caixa)/i.test(fim);
     return a && i ? 'ambos' : a ? 'autor' : i ? 'INSS' : recCab(t);
   };
   // Tipo de sentença: I improcedência, P procedência, PP procedência parcial, E extinção sem mérito,
@@ -221,6 +224,10 @@
     else if (proc && ac.rec === 'autor' && ac.res === 'NEGA') s = '4';
     else if (proc && ac.rec === 'INSS' && ac.res === 'NEGA') s = '5';
     else if (proc && /autor|ambos/.test(ac.rec) && /Tema 246|prazo m[íi]nimo|30 \(trinta\) dias/i.test(ac.fim + ac.ementa)) s = '4/5 Tema 246?';
+    // v5 (decisão da 7ª Vara, 03/12/2026): também execução.
+    else if (proc && ac.rec === 'autor' && (ac.res === 'DA' || ac.res === 'PARCIAL')) s = 'EXEC? (ampliação da condenação a pedido da parte autora: conferir)';
+    else if (ts === 'E' && ac.rec === 'autor' && (ac.res === 'DA' || ac.res === 'PARCIAL')) s = 'EXEC? (extinção reformada: conferir se o acórdão concedeu)';
+    else if (proc && ac.rec === 'INSS' && ac.res === 'PARCIAL') s = 'EXEC? (provimento parcial da ré: conferir se resta condenação)';
     return extra ? s + ' rever: ' + extra : s;
   }
 
